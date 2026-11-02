@@ -26,6 +26,7 @@ b.First.click();assert.equal(d.querySelector('#detail-title').textContent,'First
 await refresh([event('Year','2026','2026'),event('WithinYear','2026-06-01','')]);
 b=bars();assert.notEqual(b.Year.style.top,b.WithinYear.style.top,'Year-only end still includes dates within that year');
 assert.ok([...d.querySelectorAll('input,textarea')].every(e=>e.getAttribute('spellcheck')==='false'));
-assert.match(d.querySelector('#auth-dialog').textContent,/20 minut/);
+assert.match(d.querySelector('#auth-dialog').textContent,/do ponovnega nalaganja strani/);
 w.close();console.log('Lanes passed: touching years/dates, overlaps, nesting, card bounds, point events, details and spellcheck.');
 })();
+

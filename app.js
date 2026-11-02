@@ -5,7 +5,7 @@
   const supabase = config.provider === 'supabase';
   const native = typeof google !== 'undefined' && google.script && google.script.run;
   let endpoint = supabase ? (config.supabaseUrl ? config.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/timeline_api' : '') : config.endpoint || localStorage.getItem('timeline-endpoint') || '';
-  let draftImage='', imageBusy=false, imageGeneration=0, deleting=null, deleteSnapshot={}, supportsNestedEvents=false, supportsImages=false, parentManuallyChosen = false, supportsSubevents = false, events = [], selected = null, editing = null, draftId = null, password = '', authExpiresAt = 0, authTimer = null, pending = null, zoom = 1, mode = 'track', loading = false;
+  let draftImage='', imageBusy=false, imageGeneration=0, deleting=null, deleteSnapshot={}, supportsNestedEvents=false, supportsImages=false, parentManuallyChosen = false, supportsSubevents = false, events = [], selected = null, editing = null, draftId = null, password = '', pending = null, zoom = 1, mode = 'track', loading = false;
   const colors = {red:'#c55744',blue:'#4d7daa',green:'#548369',amber:'#b98735',purple:'#8a6aaa'};
   let timelineGeometry=null, drawTicks=()=>{};
   let cardHeight=88;
@@ -33,10 +33,9 @@
   function show(id) { $(id).showModal(); }
   function close(id) { $(id).close(); }
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
-  const AUTH_DURATION = 20 * 60 * 1000;
-  function lockEditing() {password='';authExpiresAt=0;clearTimeout(authTimer);authTimer=null;}
-  function editingUnlocked() {if(password && performance.now()<authExpiresAt)return true;lockEditing();return false;}
-  function unlockEditing(value) {lockEditing();password=value;authExpiresAt=performance.now()+AUTH_DURATION;authTimer=setTimeout(lockEditing,AUTH_DURATION);}
+  function lockEditing() {password='';}
+  function editingUnlocked() {return Boolean(password);}
+  function unlockEditing(value) {password=value;}
   window.addEventListener('pagehide',lockEditing);
   async function request(action, data = {}) {
     let result;
@@ -275,6 +274,7 @@
   window.addEventListener('focus',()=>{if(!document.querySelector('dialog[open]'))load();});
   load();
 })();
+
 
 
 

@@ -18,15 +18,13 @@ d.querySelector('#search').value='Bitka';d.querySelector('#search').dispatchEven
 d.querySelector('#list-view').click();assert.equal(d.querySelectorAll('.list-event.subevent').length,2);
 d.querySelector('.list-event.subevent').click();assert.equal(d.querySelector('#add-child').hidden,true);assert.equal(d.querySelector('#detail-parent').textContent,'↳ Obdobje');
 d.querySelector('#edit').click();await auth();assert.equal(d.querySelector('#parent-id').value,'root');d.querySelector('#parent-id').value='';f.dispatchEvent(new w.Event('submit',{cancelable:true}));await flush();assert.equal(lastSaved.parentId,'');
-assert.equal(authCalls,1,'Editor close and subsequent edits reuse the twenty-minute unlock');
+assert.equal(authCalls,1,'Subsequent edits reuse the page unlock');
 d.querySelector('#add').click();assert.equal(d.querySelector('#auth-dialog').open,false);assert.equal(d.querySelector('#edit-dialog').open,true);
-f.elements.title.value='Draft kept after expiry';f.elements.start.value='2026';now=1200000;
-f.dispatchEvent(new w.Event('submit',{cancelable:true}));await flush();assert.equal(d.querySelector('#auth-dialog').open,true,'Save after twenty minutes requires authentication');assert.equal(lastSaved.title,'Bitka');
-await auth();await flush();assert.equal(authCalls,2);assert.equal(lastSaved.title,'Draft kept after expiry');assert.equal(d.querySelector('#edit-dialog').open,false);
-now=2399999;d.querySelector('#add').click();assert.equal(d.querySelector('#auth-dialog').open,false);d.querySelector('#edit-dialog').close();
-now=2400000;d.querySelector('#add').click();assert.equal(d.querySelector('#auth-dialog').open,true,'Repeated use does not extend the deadline');
-
-await auth();
+f.elements.title.value='Saved after a long wait';f.elements.start.value='2026';now=86400000;
+f.dispatchEvent(new w.Event('submit',{cancelable:true}));await flush();
+assert.equal(d.querySelector('#auth-dialog').open,false,'Saving after a day does not ask for the password again');
+assert.equal(lastSaved.title,'Saved after a long wait');assert.equal(authCalls,1);
+now=604800000;d.querySelector('#add').click();assert.equal(d.querySelector('#auth-dialog').open,false,'Unlock does not expire while the page stays loaded');
 events.push(
   {id:'wide',title:'Široko obdobje',start:'-600',end:'-300',notes:'',color:'green',revision:'wide',parentId:null},
   {id:'narrow',title:'Ožje obdobje',start:'-470',end:'-430',notes:'',color:'blue',revision:'narrow',parentId:null}
@@ -48,6 +46,17 @@ d.querySelector('#edit-dialog').close();
 console.log('Automatic parent selection passed: BCE, shortest period, both bounds, invalid dates, manual override, fresh drafts and autofill.');
 
 assert.equal(w.localStorage.length,0,'Editor password is never persisted');
-w.close();console.log('Twenty-minute auth passed: reuse, fixed expiry, reauthentication and draft preservation. UI passed: grouped timeline/list/search, child details, password flow, bounds, saving and unassigning.');
+assert.equal(authCalls,1,'Refreshing events keeps the page unlocked');
+w.dispatchEvent(new w.Event('pagehide'));d.querySelector('#add').click();
+assert.equal(d.querySelector('#auth-dialog').open,true,'Leaving the page clears the in-memory password');
+const fresh=new JSDOM(fs.readFileSync('index.html','utf8'),{url:'https://timeline.test',runScripts:'outside-only'});
+fresh.window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
+fresh.window.TIMELINE_CONFIG=w.TIMELINE_CONFIG;fresh.window.fetch=w.fetch;
+fresh.window.eval(['dates.js','ids.js','app.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n'));await flush();
+fresh.window.document.querySelector('#add').click();
+assert.equal(fresh.window.document.querySelector('#auth-dialog').open,true,'A reloaded page requires the password again');
+fresh.window.close();
+w.close();console.log('Page-session auth passed: reuse without expiry, event refresh, page exit and reload. UI passed: grouped timeline/list/search, child details, password flow, bounds, saving and unassigning.');
 })();
+
 
