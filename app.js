@@ -105,7 +105,7 @@
       group.ontoggle=()=>{if(!searching && group.isConnected)groupState.set(event.id,group.open);};
       const summary=el('summary'), text=el('span','period-title');
       text.append(el('strong','',event.title),el('span','outline-date',rangeText(event)));
-      const count=el('span','period-count',descendants(event.id).filter(e=>ids.has(e.id)).length+' dogodkov');
+      const count=el('span','period-count','Dogodki: '+descendants(event.id).filter(e=>ids.has(e.id)).length);
       const info=el('button','period-info','Podrobnosti');info.setAttribute('aria-label','Podrobnosti: '+event.title);
       info.onclick=e=>{e.preventDefault();e.stopPropagation();detail(event);};
       summary.append(text,count,info);group.append(summary);
