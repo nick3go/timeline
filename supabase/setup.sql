@@ -16,7 +16,7 @@ create table if not exists timeline_private.events (
   start_text text not null,
   end_text text not null default '',
   notes text not null default '' check (length(notes) <= 5000),
-  color text not null default 'red' check (color in ('red','blue','green','amber','purple')),
+  color text not null default 'red' check (color in ('red','blue','green','amber','purple','teal','pink')),
   revision uuid not null default gen_random_uuid(),
   updated_at timestamptz not null default now()
 );
@@ -137,7 +137,7 @@ begin
   event_color := coalesce(item->>'color','red');
   if event_title is null or length(event_title) not between 1 and 160 then raise exception 'Ime dogodka mora imeti od 1 do 160 znakov.'; end if;
   if length(event_notes)>5000 then raise exception 'Opombe so lahko dolge največ 5000 znakov.'; end if;
-  if event_color not in ('red','blue','green','amber','purple') then event_color := 'red'; end if;
+  if event_color not in ('red','blue','green','amber','purple','teal','pink') then event_color := 'red'; end if;
   if item->>'start' is null then raise exception 'Začetek dogodka manjka.'; end if;
   event_image := case when item ? 'image' then coalesce(item->>'image','') else coalesce(old_event.image,'') end;
   if length(event_image)>300000 or (event_image like 'https://%' and length(event_image)>2048) or (event_image<>'' and event_image !~ '^https://[^[:space:]]+$' and event_image !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$') then
@@ -188,3 +188,4 @@ revoke all on function public.timeline_api(jsonb) from public, anon, authenticat
 grant execute on function public.timeline_api(jsonb) to anon, authenticated;
 notify pgrst, 'reload schema';
 commit;
+

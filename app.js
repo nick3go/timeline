@@ -6,7 +6,11 @@
   const native = typeof google !== 'undefined' && google.script && google.script.run;
   let endpoint = supabase ? (config.supabaseUrl ? config.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/timeline_api' : '') : config.endpoint || localStorage.getItem('timeline-endpoint') || '';
   let draftImage='', imageBusy=false, imageGeneration=0, deleting=null, deleteSnapshot={}, supportsNestedEvents=false, supportsImages=false, parentManuallyChosen = false, supportsSubevents = false, events = [], selected = null, editing = null, draftId = null, password = '', pending = null, zoom = 1, mode = 'track', loading = false;
-  const colors = {red:'#c55744',blue:'#4d7daa',green:'#548369',amber:'#b98735',purple:'#8a6aaa'};
+  const colors = {red:'#c55744',blue:'#4d7daa',green:'#548369',amber:'#b98735',purple:'#8a6aaa',teal:'#268583',pink:'#bf6285'};
+  let scopeId='', firstLoad=true;
+  const groupState=new Map();
+  function setView(view) {mode=view;render();}
+  function focusBranch(event) {scopeId=event.id;zoom=1;mode='track';render();$('track').scrollLeft=0;$('track').scrollTop=0;drawTicks();}
   let timelineGeometry=null, drawTicks=()=>{};
   let cardHeight=88;
   const baseWidth=()=>Math.max($('track').clientWidth,800);
@@ -70,7 +74,7 @@
       $('sync').textContent = 'Shramba ni povezana'; render(); return;
     }
     loading = true; $('refresh').disabled = true; $('sync').textContent = 'Nalagam dogodke …';
-    try { const result = await request('list'); events = result.events; supportsSubevents = !!result.supportsSubevents; supportsNestedEvents=!!result.supportsNestedEvents;supportsImages=!!result.supportsImages; render(); notice(''); $('sync').textContent = 'Vsi dogodki so shranjeni · '+new Date().toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'}); }
+    try { const result = await request('list'); events = result.events; supportsSubevents = !!result.supportsSubevents; supportsNestedEvents=!!result.supportsNestedEvents;supportsImages=!!result.supportsImages; if(firstLoad){if(events.length>20)mode='overview';firstLoad=false;} render(); notice(''); $('sync').textContent = 'Vsi dogodki so shranjeni · '+new Date().toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'}); }
     catch(e) {notice(errorText(e),true); $('sync').textContent = 'Povezava ni uspela · prikaz ni osvežen';}
     finally {loading = false; $('refresh').disabled = false;}
   }
@@ -87,16 +91,49 @@
     const q=$('search').value.toLocaleLowerCase('sl').trim(),seen=new Set();
     const matches=e=>(e.title+' '+e.notes+' '+rangeText(e)).toLocaleLowerCase('sl').includes(q);
     function walk(e,inherited=false){if(seen.has(e.id))return [];seen.add(e.id);const match=inherited||matches(e);const nested=children(e.id).flatMap(c=>walk(c,match));return match||nested.length ? [e,...nested] : [];}
-    return events.filter(e=>!e.parentId || !parentOf(e)).sort(compareEvents).flatMap(e=>walk(e));
+    const roots=scopeId ? events.filter(e=>e.id===scopeId) : events.filter(e=>!e.parentId || !parentOf(e));
+    return roots.sort(compareEvents).flatMap(e=>walk(e));
+  }
+  function renderOverview(filtered) {
+    const container=$('overview');container.replaceChildren();
+    const ids=new Set(filtered.map(e=>e.id)), searching=!!$('search').value.trim();
+    function branch(event,depth=0) {
+      const nested=children(event.id).filter(e=>ids.has(e.id));
+      if(!nested.length){const leaf=el('button','outline-leaf');leaf.style.setProperty('--event-color',colors[event.color]);leaf.append(el('strong','',event.title),el('span','outline-date',rangeText(event)));leaf.onclick=()=>detail(event);return leaf;}
+      const group=el('details','period-group');group.style.setProperty('--event-color',colors[event.color]);
+      group.open=searching || (groupState.has(event.id)?groupState.get(event.id):depth===0);
+      group.ontoggle=()=>{if(!searching && group.isConnected)groupState.set(event.id,group.open);};
+      const summary=el('summary'), text=el('span','period-title');
+      text.append(el('strong','',event.title),el('span','outline-date',rangeText(event)));
+      const count=el('span','period-count',descendants(event.id).filter(e=>ids.has(e.id)).length+' dogodkov');
+      const info=el('button','period-info','Podrobnosti');info.setAttribute('aria-label','Podrobnosti: '+event.title);
+      info.onclick=e=>{e.preventDefault();e.stopPropagation();detail(event);};
+      summary.append(text,count,info);group.append(summary);
+      const body=el('div','period-body'), focus=el('button','period-focus','Prikaži to obdobje na traku');focus.onclick=()=>focusBranch(event);body.append(focus);
+      nested.forEach(child=>body.append(branch(child,depth+1)));group.append(body);return group;
+    }
+    filtered.filter(e=>!ids.has(e.parentId)).forEach(e=>container.append(branch(e)));
   }
   function imageNode(e,className) {const image=el('img',className);image.src=e.image;image.alt='Slika: '+e.title;image.loading='lazy';image.referrerPolicy='no-referrer';image.onerror=()=>{image.hidden=true;};return image;}
   function el(tag,className,text) {const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node;}
   function render() {
+    if(scopeId && !events.some(e=>e.id===scopeId))scopeId='';
+    const scope=$('period-filter');scope.replaceChildren(el('option','','Vsa obdobja'));scope.options[0].value='';
+    const seen=new Set();function addScope(e){if(seen.has(e.id))return;seen.add(e.id);if(children(e.id).length){const o=el('option','',[...ancestors(e).map(p=>p.title),e.title].join(' › '));o.value=e.id;scope.append(o);}children(e.id).forEach(addScope);}
+    events.filter(e=>!e.parentId || !parentOf(e)).sort(compareEvents).forEach(addScope);
+    // A selected leaf can remain focused after its last child is deleted.
+    if(scopeId && ![...scope.options].some(o=>o.value===scopeId)){const e=events.find(e=>e.id===scopeId),o=el('option','',e.title);o.value=scopeId;scope.append(o);}
+    scope.value=scopeId;$('clear-period').hidden=!scopeId;
+    for(const view of ['track','list','overview']){$(view+'-view').classList.toggle('active',mode===view);$(view+'-view').setAttribute('aria-pressed',String(mode===view));}
+    document.querySelector('.zoom').hidden=mode!=='track';
     $('count').textContent = events.length;
     const sorted = [...events].sort((a,b)=>D.serial(a.start)-D.serial(b.start));
     $('range').textContent = sorted.length ? D.format(sorted[0].start)+' — '+D.format(sorted.reduce((a,b)=>D.serial(a.end||a.start,Boolean(a.end))>D.serial(b.end||b.start,Boolean(b.end))?a:b).end||sorted.reduce((a,b)=>D.serial(a.end||a.start,Boolean(a.end))>D.serial(b.end||b.start,Boolean(b.end))?a:b).start) : 'Tvoja zgodba se šele začenja.';
     const filtered = visibleEvents(); $('empty').hidden = events.length > 0; $('no-results').hidden = !events.length || filtered.length > 0;
     $('track').hidden = !filtered.length || mode !== 'track'; $('list').hidden = !filtered.length || mode !== 'list';
+    $('overview').hidden=!filtered.length || mode!=='overview';
+    $('visible-count').textContent=(scopeId || $('search').value.trim()) ? filtered.length+' od '+events.length : '';
+    $('outline-actions').hidden=mode!=='overview' || !filtered.length;
     $('zoom-label').textContent = zoom>=10 ? Number(zoom.toFixed(1)).toLocaleString('sl-SI')+'×' : Math.round(zoom*100)+' %';
     $('zoom-in').disabled = zoom >= maxZoom(); $('zoom-out').disabled = zoom <= 1;
     $('height-control').hidden=mode!=='track';
@@ -105,6 +142,7 @@
     $('canvas').classList.toggle('short-cards',cardHeight<72);
     $('canvas').classList.toggle('tiny-cards',cardHeight<48);
     if (!filtered.length) return;
+    if(mode==='overview'){renderOverview(filtered);return;}
     if (mode === 'list') {
       $('list').replaceChildren();
       filtered.forEach(e => {const b = el('button','list-event'); b.style.setProperty('--event-color',colors[e.color]); b.classList.toggle('subevent',!!e.parentId);b.style.setProperty('--depth',Math.min(ancestors(e).length,5)); b.append(el('span','list-date',rangeText(e))); const info=el('span'); info.append(el('strong','',e.title)); if(e.parentId)info.append(el('span','parent-label','↳ '+ancestors(e).map(p=>p.title).join(' › ')));  if(e.image)info.append(imageNode(e,'list-image')); if(e.notes) info.append(el('span','excerpt',e.notes)); b.append(info,el('span','','↗')); b.onclick=()=>detail(e); $('list').append(b);});
@@ -251,7 +289,11 @@
   };
   $('edit-form').onsubmit=async e=>{e.preventDefault();if(!editingUnlocked()){authorize(()=>$('edit-form').requestSubmit());return;}$('edit-error').textContent='';try{if(imageBusy)throw new Error('Počakaj, da se slika pripravi.');if(draftImage && !/^https:\/\/[^\s]{1,2040}$/.test(draftImage) && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(draftImage))throw new Error('Vpiši veljaven spletni naslov slike HTTPS.');chooseParentFromDates();const event=D.validate(Object.fromEntries(new FormData(e.target)));const parentId=supportsSubevents ? $('parent-id').value : editing?.parentId||''; const parent=events.find(p=>p.id===parentId); if(parent && (D.serial(event.start)<D.serial(parent.start) || D.serial(event.end||event.start,true)>D.serial(parent.end,true)))throw new Error('Poddogodek mora biti znotraj obdobja nadrejenega dogodka.');$('save').disabled=true;const result=await request('save',{event:{...event,id:draftId,revision:editing?.revision||'',...(supportsSubevents?{parentId}: {}),...(supportsImages?{image:draftImage}: {})},password});events=events.filter(e=>e.id!==result.event.id);events.push(result.event);render();close('edit-dialog');notice('');$('sync').textContent='Vsi dogodki so shranjeni';}catch(err){$('edit-error').textContent=errorText(err);}finally{$('save').disabled=false;}};
   $('search').oninput=render; $('refresh').onclick=load;
-  for(const view of ['track','list']) $(view+'-view').onclick=()=>{mode=view;for(const v of ['track','list']){$(v+'-view').classList.toggle('active',v===view);$(v+'-view').setAttribute('aria-pressed',v===view);}document.querySelector('.zoom').hidden=view==='list';render();};
+  for(const view of ['track','list','overview'])$(view+'-view').onclick=()=>setView(view);
+  $('period-filter').onchange=()=>{scopeId=$('period-filter').value;zoom=1;render();$('track').scrollLeft=0;$('track').scrollTop=0;drawTicks();};
+  $('clear-period').onclick=()=>{scopeId='';zoom=1;render();$('track').scrollLeft=0;drawTicks();};
+  $('expand-periods').onclick=()=>{visibleEvents().forEach(e=>groupState.set(e.id,true));render();};
+  $('collapse-periods').onclick=()=>{visibleEvents().forEach(e=>groupState.set(e.id,false));render();};
   $('zoom-in').onclick=()=>setZoom(zoom*1.5);$('zoom-out').onclick=()=>setZoom(zoom/1.5);$('fit').onclick=()=>{zoom=1;render();$('track').scrollLeft=0;drawTicks();};
   $('track').addEventListener('scroll',()=>drawTicks(),{passive:true});
   $('track').addEventListener('wheel',event=>{
@@ -261,7 +303,7 @@
     const anchor=Math.max(0,Math.min($('track').clientWidth,event.clientX-$('track').getBoundingClientRect().left-$('track').clientLeft));
     setZoom(zoom*Math.exp(-Math.max(-400,Math.min(400,delta))*.003),anchor);
   },{passive:false});
-  $('focus-event').onclick=()=>{const event=selected;close('detail-dialog');$('track-view').click();focusEvent(event);};
+  $('focus-event').onclick=()=>{const event=selected;close('detail-dialog');if(scopeId && !visibleEvents().some(e=>e.id===event.id))scopeId='';$('track-view').click();focusEvent(event);};
   $('card-height').addEventListener('input',()=>{
     const value=Number($('card-height').value);if(!Number.isFinite(value))return;
     cardHeight=Math.max(24,Math.min(180,value));
@@ -274,6 +316,7 @@
   window.addEventListener('focus',()=>{if(!document.querySelector('dialog[open]'))load();});
   load();
 })();
+
 
 
 

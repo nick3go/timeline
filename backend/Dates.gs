@@ -40,9 +40,10 @@ const TimelineDates = (() => {
     const start = parse(event.start), end = event.end ? parse(event.end) : null;
     if (end && serial(end,true) < serial(start)) throw new Error('Konec ne sme biti pred začetkom.');
     if (typeof event.notes !== 'string' || event.notes.length > 5000) throw new Error('Opombe so lahko dolge največ 5000 znakov.');
-    const color = ['red','blue','green','amber','purple'].includes(event.color) ? event.color : 'red';
+    const color = ['red','blue','green','amber','purple','teal','pink'].includes(event.color) ? event.color : 'red';
     return {title:event.title.trim(),start:start.value,end:end ? end.value : '',notes:event.notes.trim(),color};
   }
   return {parse,serial,format,fromSerial,validate};
 })();
 if (typeof module !== 'undefined') module.exports = TimelineDates;
+
