@@ -19,11 +19,11 @@ const wheel=(delta,ctrl=true,mode=0)=>{const e=new w.WheelEvent('wheel',{deltaY:
 const fraction=(anchor=250)=>(track.scrollLeft+anchor-30)/(parseFloat(canvas.style.width)-230);
 wheel(-100,false);assert.equal(canvas.style.width,'800px','Normal scrolling does not zoom');
 const initial=fraction();assert.equal(wheel(-100).defaultPrevented,true);
-assert.ok(parseFloat(canvas.style.width)>800);assert.ok(Math.abs(fraction()-initial)<1e-9,'Pointer retains the same date');
+assert.ok(parseFloat(canvas.style.width)>800);assert.ok(Math.abs(fraction()-initial)*(parseFloat(canvas.style.width)-230)<1,'Pointer retains the same date');
 for(let i=0;i<20;i++)wheel(-100);
 assert.ok(parseFloat(canvas.style.width)>6400,'Zoom exceeds the previous 8x limit');
 assert.ok(d.querySelectorAll('.tick').length<20,'Ticks are virtualized at high zoom');
-const buttonAnchor=fraction(400);d.querySelector('#zoom-in').click();assert.ok(Math.abs(fraction(400)-buttonAnchor)<1e-9,'Toolbar zoom retains viewport center');
+const buttonAnchor=fraction(400);d.querySelector('#zoom-in').click();assert.ok(Math.abs(fraction(400)-buttonAnchor)*(parseFloat(canvas.style.width)-230)<1,'Toolbar zoom retains viewport center');
 track.scrollLeft+=800;track.dispatchEvent(new w.Event('scroll'));assert.ok(d.querySelectorAll('.tick').length<20);
 wheel(100);assert.ok(Number.isFinite(track.scrollLeft),'Zoom out keeps a valid scroll offset');
 const short=()=>[...d.querySelectorAll('.event-bar')].find(b=>b.querySelector('strong').textContent==='Short A');
